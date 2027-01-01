@@ -891,10 +891,13 @@ class DeleteExpiredCasesCommandTestCase(TestCase):
                 raise RuntimeError('storage down')
             return original_delete(case)
 
+        logger = 'web.cases.management.commands.delete_expired_cases'
         with patch.object(Case, 'delete', failing_delete):
-            with self.assertRaises(CommandError):
+            with self.assertLogs(logger, level='ERROR') as logs, self.assertRaises(CommandError):
                 self.run_command()
 
+        self.assertEqual(len(logs.records), 1)
+        self.assertIn('case %s mislukt' % second.pk, logs.output[0])
         self.assertFalse(Case.objects.filter(pk=self.expired.pk).exists())
         self.assertTrue(Case.objects.filter(pk=second.pk).exists())
 
