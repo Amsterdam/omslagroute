@@ -19,7 +19,7 @@
 </template>
 
 <script>
-import axios from "axios";
+import api from "../api";
 
 export default {
     name: "CaseDossierNr",
@@ -49,9 +49,9 @@ export default {
             this.caseId = document.querySelector('[data-case-id]').dataset.caseId;
         },
         getCaseDossierNr: function () {
-            axios.get(`/api/case-dossier-nr/${this.caseId}/`)
-                .then((response) => {
-                    this.caseDossierNr = response.data.wonen_dossier_nr;
+            api.get(`/api/case-dossier-nr/${this.caseId}/`)
+                .then((data) => {
+                    this.caseDossierNr = data.wonen_dossier_nr;
                     this.enableUpdate = !this.caseDossierNr;
                     this.initial = false;
                 })
@@ -60,8 +60,8 @@ export default {
                 })
         },
         updateCaseDossierNr: function () {
-            axios.put(`/api/case-dossier-nr/${this.caseId}/`, {'wonen_dossier_nr': this.caseDossierNr})
-                .then((response) => {
+            api.put(`/api/case-dossier-nr/${this.caseId}/`, {'wonen_dossier_nr': this.caseDossierNr})
+                .then(() => {
                     this.getCaseDossierNr();
                     this.error = !this.caseDossierNr;
                 })

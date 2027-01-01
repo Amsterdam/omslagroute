@@ -87,8 +87,7 @@
 </template>
 
 <script>
-import axios from "axios";
-import dayjs from 'dayjs';
+import api from "../api";
 
 export default {
 
@@ -158,7 +157,9 @@ export default {
     },
     methods: {
         formattedDate(date) {
-            return dayjs(date).format("DD-MM-YYYY HH:mm")
+            return date
+                ? new Date(date).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short' })
+                : '';
         },
         getCaseStatusOptions(){
             return Object.keys(this.caseStatusOptions).reduce((a, b, c) => {
@@ -196,9 +197,9 @@ export default {
         getCaseStatusList: function () {
             this.loading = true;
             this.nextCaseStatus.status = null;
-            axios.get(`/api/casestatus/?case=${this.caseId}&form=${this.form}&status=${this.caseStatusIds}`)
-                .then((response) => {
-                    let filtered = response.data.results
+            api.get(`/api/casestatus/?case=${this.caseId}&form=${this.form}&status=${this.caseStatusIds}`)
+                .then((data) => {
+                    let filtered = data.results
                     if (filtered.length > 1 && filtered[0].status === 1){
                         this.caseStatusPrefix = 'Opnieuw ';
                     }
@@ -215,8 +216,8 @@ export default {
         },
         addCaseStatus: function () {
             this.loading = true;
-            axios.post(`/api/casestatus/`, this.nextCaseStatus)
-                .then((response) => {
+            api.post(`/api/casestatus/`, this.nextCaseStatus)
+                .then(() => {
                     this.loading = false;
                     this.caseStatusPrefix = '';
                     this.nextCaseStatus.status_comment = null;

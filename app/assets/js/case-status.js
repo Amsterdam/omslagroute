@@ -3,7 +3,6 @@
 import { createApp } from 'vue'
 import CaseStatus from "./vue/CaseStatus.vue";
 import CaseDossierNr from "./vue/CaseDossierNr.vue";
-import "./axios-csrf";
 
 createApp(CaseStatus)
   .mount("#app")
