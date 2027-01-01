@@ -108,6 +108,8 @@ class FederationUpdateView(UserPassesTestMixin, UpdateView):
             queryset = queryset.filter(
                 id=self.request.user.federation.id,
             )
+        # Wonen is deliberately allowed to update the notification addresses of all organizations.
+        # The other fields are limited in FederationForm.
         return queryset
 
     def get_form_kwargs(self):

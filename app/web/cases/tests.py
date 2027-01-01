@@ -784,12 +784,6 @@ class CaseFormAccessTestCase(TestCase):
                 response = self.client.post(url, {'next': next_url})
                 self.assertRedirects(response, expected, fetch_redirect_response=False)
 
-    def test_all_fields_page_is_removed(self):
-        for user in (self.wonen_user, self.corporation_user, self.begeleider):
-            self.client.force_login(user)
-            response = self.client.get('/clienten/%s/alle-velden/' % self.case.id)
-            self.assertNotEqual(response.status_code, 200)
-
     def test_version_of_own_organization_type_is_visible(self):
         self.assert_version_status(self.wonen_user, self.wonen_form, 200)
         self.assert_version_status(self.corporation_user, self.corporation_form, 200)

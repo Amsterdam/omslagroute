@@ -394,6 +394,7 @@ class CaseDetailView(UserPassesTestMixin, DetailView):
         # Check if the user has the WONEN permission
         if auth_test(self.request.user, WONEN):
             # return all cases because Wonen can see the case details through the "Archief".
+            # Wonen is deliberately allowed to see cases that haven't been submitted yet as well.
             return super().get_queryset()
         else:
             return self.model._default_manager.by_user(user=self.request.user)
@@ -498,6 +499,8 @@ class CaseCreateView(UserPassesTestMixin, CreateView):
         return response
 
 
+# Wonen is deliberately allowed to delete any case, also without a delete request or before
+# the waiting period (CASE_DELETE_SECONDS) has passed. The button is only shown afterwards.
 class CaseDeleteView(UserPassesTestMixin, DeleteView):
     model = Case
     template_name_suffix = "_delete"

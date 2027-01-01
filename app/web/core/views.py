@@ -1,7 +1,6 @@
 import openpyxl
 from openpyxl.styles import Font
 from django.views.generic import TemplateView, RedirectView
-import os
 import sys
 from django.contrib.auth.mixins import UserPassesTestMixin
 from django.core.files.storage import default_storage
@@ -43,22 +42,6 @@ class HomePageView(TemplateView):
             'floating_document_list': floating_document_list,
             'moment_list': moment_list,
             'organization_list': organization_list,
-        })
-        return super().get_context_data(**kwargs)
-
-
-class VariablesView(UserPassesTestMixin, TemplateView):
-    template_name = "variables.html"
-
-    def test_func(self):
-        return self.request.user.is_superuser
-
-    def get_context_data(self, **kwargs):
-        list_items = [[k, v] for k, v in os.environ.items()]
-        list_items = sorted(list_items)
-
-        kwargs.update({
-            'var_list': dict(list_items),
         })
         return super().get_context_data(**kwargs)
 
