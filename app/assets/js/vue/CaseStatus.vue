@@ -88,7 +88,6 @@
 
 <script>
 import api from "../api";
-import dayjs from 'dayjs';
 
 export default {
 
@@ -158,7 +157,9 @@ export default {
     },
     methods: {
         formattedDate(date) {
-            return dayjs(date).format("DD-MM-YYYY HH:mm")
+            return date
+                ? new Date(date).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short' })
+                : '';
         },
         getCaseStatusOptions(){
             return Object.keys(this.caseStatusOptions).reduce((a, b, c) => {
