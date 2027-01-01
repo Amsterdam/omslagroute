@@ -6,6 +6,8 @@ from zoneinfo import ZoneInfo
 from constance.test import override_config
 from django.contrib.sessions.models import Session
 from django.core import mail
+from django.core.files.base import ContentFile
+from django.core.files.storage import InMemoryStorage
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
@@ -13,7 +15,7 @@ from django.urls import reverse
 from django.utils import dateformat, timezone
 
 from web.cases.forms import CaseAddressForm, CaseAddressUpdateForm
-from web.cases.models import Case, CaseStatus
+from web.cases.models import Case, CaseStatus, Document
 from web.cases.statics import (
     CASE_STATUS_GOEDGEKEURD,
     CASE_STATUS_INGEDIEND,
@@ -668,6 +670,165 @@ class CaseStatusApiTestCase(TestCase):
 
             self.assertEqual(response.status_code, 405)
         self.assertTrue(CaseStatus.objects.exists())
+
+
+class CaseFormAccessTestCase(TestCase):
+    wonen_form = 'aanvraag-omslag-en-urgentie'
+    corporation_form = 'evaluatie-wonen'
+
+    def setUp(self):
+        # Don't write the test documents to the real storage
+        storage = InMemoryStorage()
+        field = Document._meta.get_field('uploaded_file')
+        for patcher in (
+            patch.object(field, 'storage', storage),
+            patch('web.cases.views.default_storage', storage),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+        corporation = self.create_federation('corporatie', FEDERATION_TYPE_WONINGCORPORATIE)
+        self.wonen_user = self.create_user(
+            'wonen@example.com', WONEN, self.create_federation('wonen', FEDERATION_TYPE_ADW)
+        )
+        self.corporation_user = self.create_user(
+            'corporatie@example.com', WONINGCORPORATIE_MEDEWERKER, corporation
+        )
+        self.begeleider = self.create_user(
+            'begeleider@example.com',
+            BEGELEIDER,
+            self.create_federation('zorg', FEDERATION_TYPE_ZORGINSTELLING),
+        )
+        self.case = Case.objects.create(woningcorporatie=corporation)
+        self.begeleider.profile.cases.add(self.case)
+        self.versions = {}
+        for form in (self.wonen_form, self.corporation_form):
+            self.versions[form] = self.case.create_version(form)
+            CaseStatus.objects.create(case=self.case, form=form)
+
+    def create_federation(self, name, federation_type):
+        return Federation.objects.create(
+            name=name,
+            federation_id=name,
+            organization=Organization.objects.create(
+                name=name, federation_type=federation_type, field_restrictions=[]
+            ),
+        )
+
+    def create_user(self, username, user_type, federation):
+        user = User.objects.create(
+            username=username, user_type=[str(user_type)], federation=federation
+        )
+        Profile.objects.get_or_create(user=user)
+        return user
+
+    def create_document(self, *forms):
+        return Document.objects.create(
+            case=self.case,
+            name='Bijlage',
+            forms=list(forms),
+            uploaded_file=ContentFile(b'Inhoud van de bijlage', name='bijlage.txt'),
+        )
+
+    def assert_version_status(self, user, form, status_code):
+        self.client.force_login(user)
+        response = self.client.get(reverse('case_version', args=[self.versions[form].id]))
+        self.assertEqual(response.status_code, status_code)
+
+    def assert_document_status(self, user, document, status_code):
+        self.client.force_login(user)
+        for name in ('download_case_document', 'view_case_document'):
+            response = self.client.get(reverse(name, args=[self.case.id, document.id]))
+            self.assertEqual(response.status_code, status_code)
+
+    @patch('web.cases.forms.get_stadsdeel', return_value='Centrum')
+    def test_address_only_redirects_to_own_site(self, _):
+        self.client.force_login(self.begeleider)
+        case_url = '%s?iframe=true' % reverse('case', args=[self.case.id])
+        data = {
+            'adres_straatnaam': 'Amstel',
+            'adres_huisnummer': '1',
+            'adres_postcode': '1011PN',
+            'adres_plaatsnaam': 'Amsterdam',
+            'nummeraanduiding_id': '0363200000000001',
+            'woningcorporatie': self.case.woningcorporatie.id,
+        }
+        for url, expected in (('/clienten/', '/clienten/'), ('https://evil.example/', case_url)):
+            response = self.client.post(
+                '%s?next=%s' % (reverse('create_case_address', args=[self.case.id]), url), data
+            )
+            self.assertRedirects(response, expected, fetch_redirect_response=False)
+
+    def test_document_upload_only_redirects_to_own_site(self):
+        self.client.force_login(self.begeleider)
+        for url, expected in (
+            ('/clienten/#bijlagen', '/clienten/'),
+            ('https://evil.example/', '.?iframe=true'),
+        ):
+            response = self.client.post(
+                reverse('add_case_document', args=[self.case.id]),
+                {
+                    'name': 'Bijlage',
+                    'uploaded_file': ContentFile(b'Inhoud van de bijlage', name='bijlage.txt'),
+                    'next': url,
+                },
+            )
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(response['Location'], expected)
+
+    def test_form_only_redirects_to_own_site(self):
+        self.client.force_login(self.begeleider)
+        url = reverse('update_case', args=[self.case.id, self.wonen_form])
+        with patch.object(Case, 'status', return_value={'percentage': 100}):
+            for next_url, expected in (('/clienten/', '/clienten/'), ('//evil.example/', url)):
+                response = self.client.post(url, {'next': next_url})
+                self.assertRedirects(response, expected, fetch_redirect_response=False)
+
+    def test_all_fields_page_is_removed(self):
+        for user in (self.wonen_user, self.corporation_user, self.begeleider):
+            self.client.force_login(user)
+            response = self.client.get('/clienten/%s/alle-velden/' % self.case.id)
+            self.assertNotEqual(response.status_code, 200)
+
+    def test_version_of_own_organization_type_is_visible(self):
+        self.assert_version_status(self.wonen_user, self.wonen_form, 200)
+        self.assert_version_status(self.corporation_user, self.corporation_form, 200)
+
+    def test_version_of_other_organization_type_is_denied(self):
+        self.assert_version_status(self.wonen_user, self.corporation_form, 404)
+        self.assert_version_status(self.corporation_user, self.wonen_form, 404)
+
+    def test_begeleider_sees_all_versions(self):
+        self.assert_version_status(self.begeleider, self.wonen_form, 200)
+        self.assert_version_status(self.begeleider, self.corporation_form, 200)
+
+    def test_document_of_own_organization_type_is_visible(self):
+        self.assert_document_status(
+            self.wonen_user, self.create_document(self.wonen_form), 200
+        )
+        self.assert_document_status(
+            self.corporation_user, self.create_document(self.corporation_form), 200
+        )
+
+    def test_document_of_other_organization_type_is_denied(self):
+        self.assert_document_status(
+            self.wonen_user, self.create_document(self.corporation_form), 403
+        )
+        self.assert_document_status(
+            self.corporation_user, self.create_document(self.wonen_form), 403
+        )
+
+    def test_document_shared_in_both_forms_is_visible_for_both(self):
+        document = self.create_document(self.wonen_form, self.corporation_form)
+
+        self.assert_document_status(self.wonen_user, document, 200)
+        self.assert_document_status(self.corporation_user, document, 200)
+
+    def test_document_without_submitted_form_is_only_visible_for_begeleider(self):
+        for document in (self.create_document(), self.create_document('aanvraag-omklap')):
+            self.assert_document_status(self.wonen_user, document, 403)
+            self.assert_document_status(self.corporation_user, document, 403)
+            self.assert_document_status(self.begeleider, document, 200)
 
 
 @override_settings(EMAIL_HOST_USER='local')

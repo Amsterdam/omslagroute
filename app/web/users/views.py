@@ -22,6 +22,7 @@ from django.db.models import Q
 from django.conf import settings
 from django.contrib.sites.shortcuts import get_current_site
 from web.core.mail import send_template_mail
+from web.core.utils import get_safe_url
 from urllib.parse import urlencode
 from mozilla_django_oidc.views import get_next_url, get_random_string
 
@@ -39,7 +40,7 @@ def session_keep_alive(request):
 def generic_logout(request):
     logout(request)
     messages.add_message(request, messages.INFO, 'Je bent uitgelogd')
-    return HttpResponseRedirect(request.META.get('HTTP_REFERER', '/'))
+    return HttpResponseRedirect(get_safe_url(request, request.META.get('HTTP_REFERER'), '/'))
 
 
 # legacy dev only
@@ -54,9 +55,9 @@ def generic_login(request):
                 login(request, user)
                 if any(user_type in [BEGELEIDER, PB_FEDERATIE_BEHEERDER] for user_type in user.user_type_values):
                     return HttpResponseRedirect(reverse('cases_by_profile'))
-                return HttpResponseRedirect(request.POST.get('next', '/'))
+                return HttpResponseRedirect(get_safe_url(request, request.POST.get('next'), '/'))
     messages.add_message(request, messages.ERROR, 'Er is iets mis gegaan met het inloggen')
-    return HttpResponseRedirect('%s#login' % (request.POST.get('next', '/')))
+    return HttpResponseRedirect('%s#login' % (get_safe_url(request, request.POST.get('next'), '/')))
 
 
 class UserList(UserPassesTestMixin, TemplateView):
@@ -212,9 +213,7 @@ class UserUpdateView(UserPassesTestMixin, UpdateView):
     success_url = reverse_lazy('user_list')
 
     def get_success_url(self):
-        if self.request.POST.get('next'):
-            return self.request.POST.get('next')
-        return self.success_url
+        return get_safe_url(self.request, self.request.POST.get('next'), self.success_url)
 
     def test_func(self):
         return auth_test(self.request.user, BEHEERDER)
@@ -346,9 +345,7 @@ class UserDelete(UserPassesTestMixin, DeleteView):
     success_url = reverse_lazy('user_list')
 
     def get_success_url(self):
-        if self.request.POST.get('next'):
-            return self.request.POST.get('next')
-        return self.success_url
+        return get_safe_url(self.request, self.request.POST.get('next'), self.success_url)
 
     def get_context_data(self, **kwargs):
         kwargs = super().get_context_data(**kwargs)
