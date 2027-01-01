@@ -87,7 +87,7 @@
 </template>
 
 <script>
-import axios from "axios";
+import api from "../api";
 import dayjs from 'dayjs';
 
 export default {
@@ -196,9 +196,9 @@ export default {
         getCaseStatusList: function () {
             this.loading = true;
             this.nextCaseStatus.status = null;
-            axios.get(`/api/casestatus/?case=${this.caseId}&form=${this.form}&status=${this.caseStatusIds}`)
-                .then((response) => {
-                    let filtered = response.data.results
+            api.get(`/api/casestatus/?case=${this.caseId}&form=${this.form}&status=${this.caseStatusIds}`)
+                .then((data) => {
+                    let filtered = data.results
                     if (filtered.length > 1 && filtered[0].status === 1){
                         this.caseStatusPrefix = 'Opnieuw ';
                     }
@@ -215,8 +215,8 @@ export default {
         },
         addCaseStatus: function () {
             this.loading = true;
-            axios.post(`/api/casestatus/`, this.nextCaseStatus)
-                .then((response) => {
+            api.post(`/api/casestatus/`, this.nextCaseStatus)
+                .then(() => {
                     this.loading = false;
                     this.caseStatusPrefix = '';
                     this.nextCaseStatus.status_comment = null;
