@@ -212,3 +212,60 @@ class UserMailTestCase(TestCase):
         self.assertEqual(message.subject, 'Omslagroute - gebruiker aangemaakt')
         self.assertEqual(message.to, ['beheerder@example.com'])
         self.assertIn('Geef deze gebruiker een rol:', message.alternatives[0][0])
+
+
+class DeactivatedSessionTestCase(TestCase):
+    backend = 'web.users.auth.OIDCAuthenticationBackend'
+
+    def setUp(self):
+        self.user = User.objects.create(username='a@example.com', user_type=[str(BEHEERDER)])
+        Profile.objects.create(user=self.user)
+        oidc_settings = override_settings(
+            AUTHENTICATION_BACKENDS=[self.backend],
+            OIDC_OP_TOKEN_ENDPOINT='https://iam.example/token',
+            OIDC_OP_USER_ENDPOINT='https://iam.example/userinfo',
+            OIDC_OP_JWKS_ENDPOINT='https://iam.example/certs',
+            OIDC_RP_CLIENT_ID='test',
+            OIDC_RP_CLIENT_SECRET='test',
+        )
+        oidc_settings.enable()
+        self.addCleanup(oidc_settings.disable)
+        self.client.force_login(self.user, backend=self.backend)
+
+    def test_session_ends_when_user_is_deactivated(self):
+        url = reverse('session_keep_alive')
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+        deactivate_user(self.user)
+
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.assertEqual(self.client.post(reverse('create_user')).status_code, 302)
+
+
+class UserUpdateNextTestCase(TestCase):
+    def setUp(self):
+        federation = Federation.objects.create(name='Zorg', federation_id='zorg')
+        self.user = User.objects.create(
+            username='a@example.com', user_type=[str(BEHEERDER)], federation=federation
+        )
+        Profile.objects.create(user=self.user)
+        self.client.force_login(self.user)
+        self.url = reverse('update_user', args=[self.user.id])
+
+    def test_cancel_link_only_points_to_own_site(self):
+        response = self.client.get(self.url, {'next': '/organisaties/'})
+        self.assertContains(response, 'href="/organisaties/" class="button button--secondary"')
+
+        response = self.client.get(self.url, {'next': 'javascript:alert(1)'})
+        self.assertNotContains(response, 'javascript:alert')
+
+    def test_save_only_redirects_to_own_site(self):
+        for url, expected in (
+            ('/organisaties/', '/organisaties/'),
+            ('https://evil.example/', reverse('user_list')),
+        ):
+            response = self.client.post(
+                self.url,
+                {'next': url, 'user_type': BEHEERDER, 'federation': self.user.federation.id},
+            )
+            self.assertRedirects(response, expected, fetch_redirect_response=False)

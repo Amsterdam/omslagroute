@@ -5,9 +5,17 @@ register = template.Library()
 from datetime import datetime, date
 from django.utils.html import mark_safe
 from django.conf import settings
+from web.core.utils import get_safe_url
 from django.contrib.staticfiles import finders
 from django.templatetags.static import static
 import os
+
+
+@register.simple_tag(takes_context=True)
+def safe_url_param(context, name):
+    """Url from the querystring, empty if it doesn't point to this site"""
+    request = context.get('request')
+    return get_safe_url(request, request.GET.get(name), '') if request else ''
 
 
 @register.filter(name='linebreaks2html')

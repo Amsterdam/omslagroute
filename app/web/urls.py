@@ -23,7 +23,6 @@ urlpatterns = (
     [
         path("", HomePageView.as_view(), name="home"),
         path("data/", path_include("web.core.urls")),
-        path("admin/settings", VariablesView.as_view(), name="variables"),
         path("admin/dumpdata", dumpdata, name="dumpdata"),
         path("admin/objectstore", ObjectStoreView.as_view(), name="objectstore"),
         path("admin/sendmail", SendMailView.as_view(), name="sendmail"),

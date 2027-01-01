@@ -26,7 +26,9 @@ from web.forms.views import GenericUpdateFormView, GenericCreateFormView
 from web.forms.utils import get_sections_fields
 import logging
 from web.core.mail import send_template_mail
+from web.core.utils import get_safe_url
 from .services import delete_case_permanently, delete_date
+from .utils import get_form_slugs_for_user
 from django.contrib.sites.shortcuts import get_current_site
 from django.conf import settings
 from web.organizations.models import Federation
@@ -392,6 +394,7 @@ class CaseDetailView(UserPassesTestMixin, DetailView):
         # Check if the user has the WONEN permission
         if auth_test(self.request.user, WONEN):
             # return all cases because Wonen can see the case details through the "Archief".
+            # Wonen is deliberately allowed to see cases that haven't been submitted yet as well.
             return super().get_queryset()
         else:
             return self.model._default_manager.by_user(user=self.request.user)
@@ -463,10 +466,6 @@ class CaseVersionFormDetailView(UserPassesTestMixin, DetailView):
         return auth_test(self.request.user, [WONEN, WONINGCORPORATIE_MEDEWERKER])
 
 
-class CaseDetailAllDataView(CaseDetailView):
-    template_name_suffix = "_page_all_data"
-
-
 class CaseCreateView(UserPassesTestMixin, CreateView):
     model = Case
     form_class = CaseBaseForm
@@ -500,6 +499,8 @@ class CaseCreateView(UserPassesTestMixin, CreateView):
         return response
 
 
+# Wonen is deliberately allowed to delete any case, also without a delete request or before
+# the waiting period (CASE_DELETE_SECONDS) has passed. The button is only shown afterwards.
 class CaseDeleteView(UserPassesTestMixin, DeleteView):
     model = Case
     template_name_suffix = "_delete"
@@ -776,7 +777,7 @@ class GenericCaseUpdateFormView(UserPassesTestMixin, GenericUpdateFormView):
         return self.model._default_manager.by_user(user=self.request.user)
 
     def get_success_url(self):
-        next = self.request.POST.get("next")
+        next = get_safe_url(self.request, self.request.POST.get("next"))
         default_url = reverse(
             "update_case",
             kwargs={
@@ -1396,8 +1397,9 @@ class CaseAddressCreate(UserPassesTestMixin, UpdateView):
         return self.model._default_manager.by_user(user=self.request.user)
 
     def get_success_url(self):
-        if self.request.GET.get("next"):
-            return self.request.GET.get("next")
+        next = get_safe_url(self.request, self.request.GET.get("next"))
+        if next:
+            return next
         return "%s?iframe=true" % reverse("case", args=[self.object.id])
 
     def get_context_data(self, **kwargs):
@@ -1475,9 +1477,10 @@ class DocumentCreate(UserPassesTestMixin, CreateView):
     success_url = reverse_lazy("home")
 
     def get_success_url(self):
-        if self.request.POST.get("next"):
+        next = get_safe_url(self.request, self.request.POST.get("next"))
+        if next:
             url = "%s%s" % (
-                self.request.POST.get("next").split("#")[0],
+                next.split("#")[0],
                 "?iframe=true" if self.request.GET.get("open-in-iframe") else "",
             )
             return url
@@ -1612,11 +1615,9 @@ def get_document_for_case(request, case_pk, document_pk):
 
     document = get_object_or_404(Document, id=document_pk)
 
-    # Check permissions
-    if any(
-        user_type in [WONEN, WONINGCORPORATIE_MEDEWERKER]
-        for user_type in request.user.user_type_values
-    ):
+    # Wonen and corporations can only see documents of submitted forms meant for them
+    form_slugs = get_form_slugs_for_user(request.user)
+    if form_slugs is not None:
         form_status_list = [
             f[0]
             for f in case.casestatus_set.all()
@@ -1624,7 +1625,11 @@ def get_document_for_case(request, case_pk, document_pk):
             .distinct()
             .values_list("form")
         ]
-        shared_in_forms = [f for f in document.forms if f in form_status_list]
+        shared_in_forms = [
+            f
+            for f in document.forms or []
+            if f in form_status_list and f in form_slugs
+        ]
         if not shared_in_forms:
             raise PermissionDenied
 

@@ -6,6 +6,7 @@ from web.profiles.models import Profile
 from datetime import timedelta
 from django.utils import timezone
 from constance import config
+from .utils import get_form_slugs_for_user
 
 
 class CaseManager(models.Manager):
@@ -56,6 +57,10 @@ class CaseVersionManager(models.Manager):
     def by_user(self, user):
         from .models import Case
         queryset = self.get_queryset()
+
+        form_slugs = get_form_slugs_for_user(user)
+        if form_slugs is not None:
+            queryset = queryset.filter(version_verbose__in=form_slugs)
 
         return queryset.filter(
             case__in=Case._default_manager.by_user(user=user)

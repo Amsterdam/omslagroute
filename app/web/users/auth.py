@@ -63,6 +63,11 @@ def auth_test(user, user_type):
 
 
 class OIDCAuthenticationBackend(MozillaOIDCAuthenticationBackend):
+    def get_user(self, user_id):
+        # Called on every request: ends running sessions of deactivated users
+        user = super().get_user(user_id)
+        return user if user and user.is_active else None
+
     def get_userinfo(self, access_token, id_token, payload):
         userinfo = super().get_userinfo(access_token, id_token, payload)
         userinfo.update(

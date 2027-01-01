@@ -1,8 +1,10 @@
 from django.core import mail
 from django.template.loader import get_template
-from django.test import SimpleTestCase
+from django.template.loader import render_to_string
+from django.test import RequestFactory, SimpleTestCase, TestCase
 
 from web.core.mail import send_template_mail
+from web.core.utils import get_safe_url
 
 
 class SendTemplateMailTestCase(SimpleTestCase):
@@ -90,3 +92,43 @@ class SendTemplateMailTestCase(SimpleTestCase):
             'users/mail/to_new_user.txt',
         ):
             get_template(name)
+
+
+class SafeUrlTestCase(TestCase):
+    unsafe_urls = (
+        'javascript:alert(1)',
+        'JaVaScRiPt:alert(1)',
+        'https://evil.example/',
+        '//evil.example/',
+        '/\\evil.example/',
+        'data:text/html,test',
+    )
+
+    def test_urls_of_this_site_are_allowed(self):
+        request = RequestFactory().get('/')
+
+        for url in ('/clienten/', '/clienten/?a=b#c', 'http://testserver/clienten/'):
+            self.assertEqual(get_safe_url(request, url, '/'), url)
+
+    def test_other_urls_give_the_default(self):
+        request = RequestFactory().get('/')
+
+        for url in self.unsafe_urls + ('', None):
+            self.assertEqual(get_safe_url(request, url, '/'), '/')
+
+    def test_iframe_param_only_redirects_to_this_site(self):
+        for url in self.unsafe_urls:
+            html = render_to_string('base.html', request=self.get_request(url))
+            self.assertNotIn('window.parent.location', html)
+
+        html = render_to_string('base.html', request=self.get_request('/clienten/'))
+        self.assertIn("window.parent.location.href = '/clienten/?iframe=true'", html)
+        html = render_to_string('base.html', request=self.get_request('true'))
+        self.assertIn('window.parent.location.reload', html)
+
+    def get_request(self, iframe):
+        from django.contrib.auth.models import AnonymousUser
+
+        request = RequestFactory().get('/', {'iframe': iframe})
+        request.user = AnonymousUser()
+        return request

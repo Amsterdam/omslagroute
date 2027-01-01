@@ -1,6 +1,7 @@
 {% load static html_tags %}
 {% load auth_tags %}
-{% if request.GET.iframe %}
+{% safe_url_param 'iframe' as iframe_url %}
+{% if iframe_url %}
     <script>
         function inIframe () {
             try {
@@ -9,8 +10,8 @@
                 return true;
             }
         }
-      if (inIframe() && '{{request.GET.iframe}}' !== 'true') {
-        window.parent.location.href = '{{request.GET.iframe}}?iframe=true';
+      if (inIframe() && '{{ iframe_url|escapejs }}' !== 'true') {
+        window.parent.location.href = '{{ iframe_url|escapejs }}?iframe=true';
       } else if (inIframe()){
           window.parent.location.reload(false);
       }else{
@@ -19,7 +20,7 @@
     </script>
 {% else %}
 <!DOCTYPE html>
-<html lang="nl" data-commit="{{ SOURCE_COMMIT }}"  data-branch="{{ BRANCH_NAME }}" class="no-js"{% if request.GET.iframe %} data-decorator="force-parent-reload"{% endif %}>
+<html lang="nl" data-commit="{{ SOURCE_COMMIT }}"  data-branch="{{ BRANCH_NAME }}" class="no-js"{% if iframe_url %} data-decorator="force-parent-reload"{% endif %}>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

@@ -13,13 +13,15 @@
 {% endblock %}
 
 {% block main %}
+{% load html_tags %}
+{% safe_url_param 'next' as next_url %}
     <div class="flex-container u-margin-bottom-3x">
         <div class="flex-item">
             <h2>Gebruiker '{{ form.instance.name }}' aanpassen</h2>
         </div>
         <div class="flex-item u-text-align--right">
             <div class="form-field form-field--buttons screen-only">
-                <a href="{% url 'delete_user' object.id %}{% if request.GET.next %}?next={{ request.GET.next }}{% endif %}" class="button button--secondary">Gebruiker verwijderen</a>
+                <a href="{% url 'delete_user' object.id %}{% if next_url %}?next={{ next_url }}{% endif %}" class="button button--secondary">Gebruiker verwijderen</a>
             </div>
         </div>
     </div>
@@ -89,13 +91,13 @@
 
         <input type="hidden" name="{{ form.user.id_for_label }}" id="{{ form.user.id_for_label }}">
         <input type="hidden" name="{{ form.id.id_for_label }}" id="{{ form.id.id_for_label }}">
-        {% if request.GET.next %}
-        <input type="hidden" value="{{ request.GET.next }}" name="next" id="id_next">
+        {% if next_url %}
+        <input type="hidden" value="{{ next_url }}" name="next" id="id_next">
         {% endif %}
 
         <div class="form-field form-field--buttons screen-only u-margin-top-3x">
-            {% if request.GET.next %}
-            <a href="{{ request.GET.next }}" class="button button--secondary">Annuleren</a>
+            {% if next_url %}
+            <a href="{{ next_url }}" class="button button--secondary">Annuleren</a>
             {% else %}
             <a href="{% url 'user_list' %}" class="button button--secondary">Annuleren</a>
             {% endif %}

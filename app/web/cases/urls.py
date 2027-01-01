@@ -14,7 +14,6 @@ urlpatterns = [
     path('<int:pk>/uitnodigen-organisatie/', CaseInviteUsersCrossFederation.as_view(), name='case_invite_users_federation'),
     path('<int:pk>/uitgenodigingen-intrekken/', CaseRemoveInvitedUsers.as_view(), name='case_remove_invited_users'),
 
-    path('<int:pk>/alle-velden/', CaseDetailAllDataView.as_view(), name='case_all_data'),
     path('verwijder-verzoek/<int:pk>/', CaseDeleteRequestView.as_view(), name='delete_request_case'),
     path('verwijder-verzoek-ongedaan-gemaakt/<int:pk>/', CaseDeleteRequestRevokeView.as_view(), name='delete_request_revoke_case'),
     path('verwijder/<int:pk>/', CaseDeleteView.as_view(), name='delete_case'),
